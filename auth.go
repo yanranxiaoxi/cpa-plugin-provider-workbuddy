@@ -413,9 +413,17 @@ func scheduleRefresh(a *pluginapi.AuthData, c credential) {
 }
 
 func scheduleRefreshAt(a *pluginapi.AuthData, c credential, now time.Time) {
+	// CPA selects bulk candidates from metadata, not provider-owned storage.
+	// Never allow a previous mirror to overwrite a newly rotated grant.
+	delete(a.Metadata, "refreshToken")
+	delete(a.Metadata, "refresh_token")
 	if !c.refreshable(now) {
 		return
 	}
+	if a.Metadata == nil {
+		a.Metadata = make(map[string]any)
+	}
+	a.Metadata["refresh_token"] = c.Refresh
 	var refreshExpiry time.Time
 	minInterval := time.Minute
 	if c.RefreshExpires > 0 {

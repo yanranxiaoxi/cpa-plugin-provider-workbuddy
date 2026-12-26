@@ -6,6 +6,8 @@ Download the matching [release](https://gitlab.soraharu.com/XiaoXi/cpa-plugin-pr
 
 Model discovery is dynamic. Quota and renewals depend on account permissions. Test with a short message after checking credits. The plugin identifies itself, preserves message text and adds no telemetry. See README.zh-Hans.md for configuration.
 
+Restart CPA after upgrading. Both sites support automatic and bulk renewal. CPA may persist the current `refresh` grant as `refresh_token` as well. Keep the entire file private. Sign in again if the grant expires or is revoked.
+
 Build and test (Go 1.27.1+, CGO, C compiler):
 
 ```sh

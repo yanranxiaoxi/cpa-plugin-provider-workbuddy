@@ -232,6 +232,7 @@ func TestHostRefreshSchedule(t *testing.T) {
 	raw := map[string]any{}
 	_ = json.Unmarshal(a.StorageJSON, &raw)
 	raw["type"] = credentialProvider
+	raw["refresh_token"] = "stale"
 	parsed := parseAuth(pluginapi.AuthParseRequest{RawJSON: mustJSON(t, raw)})
 	sender := &fakeSender{reply: func(pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
 		return jsonReply(200, `{"code":0,"data":{"accessToken":"new","refreshToken":"rotated","expiresIn":3600}}`), nil
@@ -240,7 +241,10 @@ func TestHostRefreshSchedule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, auth := range []pluginapi.AuthData{a, parsed.Auth, resp.Auth} {
+	for i, auth := range []pluginapi.AuthData{a, parsed.Auth, resp.Auth} {
+		if auth.Metadata["refresh_token"] != []string{"test-refresh", "test-refresh", "rotated"}[i] {
+			t.Fatal("bulk refresh metadata does not match storage")
+		}
 		rawInterval := auth.Attributes["refresh_interval"]
 		interval, err := time.ParseDuration(rawInterval)
 		if err != nil || interval < 54*time.Minute || interval > 55*time.Minute {
@@ -249,7 +253,7 @@ func TestHostRefreshSchedule(t *testing.T) {
 		if interval != interval.Truncate(time.Second) || strings.Contains(rawInterval, ".") {
 			t.Errorf("refresh_interval not rounded to whole seconds: %q", rawInterval)
 		}
-		for _, k := range []string{"refresh", "refresh_token", "access", "access_token"} {
+		for _, k := range []string{"refresh", "refreshToken", "access", "access_token"} {
 			if _, ok := auth.Metadata[k]; ok {
 				t.Errorf("credential in metadata: %s", k)
 			}
