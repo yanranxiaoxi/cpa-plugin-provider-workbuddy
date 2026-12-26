@@ -1,10 +1,10 @@
-# 腾讯 WorkBuddy · CPA 原生测试版 0.2.0-dev
+# 腾讯 WorkBuddy · CPA 原生插件 1.0.0
 
 仅适用于已获授权的账户与服务。基于 OMC 的 MIT 实现独立改编，非腾讯官方产品。插件明确标识为第三方，不冒充客户端，不重写用户身份文字，不附加遥测。未公开的接口可能变更或拒绝访问，若上游拒绝，请停止使用并向服务商确认授权。
 
 ## 安装与验证
 
-1. Linux amd64，glibc，建议使用 CPA v8.1.29。停用旧的 SDK 版和其他占用同名 provider 的插件，备份认证目录。只把 ZIP 中的 `.so` 放入 CPA 的插件目录；无需 Node、CLI、桌面应用或辅助进程。合并配置并重启：
+1. 从 [Releases](https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-workbuddy/-/releases) 下载 Linux（glibc）、macOS 12+ 或 Windows 的 amd64 / arm64 安装包，建议使用 CPA v8.1.29。停用旧的 SDK 版和其他占用同名 provider 的插件，备份认证目录。只把 ZIP 中的动态库（`.so`、`.dylib` 或 `.dll`） 放入 CPA 的插件目录；无需 Node、CLI、桌面应用或辅助进程。合并配置并重启：
 
 ```yaml
 plugins:
