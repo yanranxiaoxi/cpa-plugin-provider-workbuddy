@@ -100,7 +100,7 @@ func TestStartLoginOpensTheBuildsSignInPage(t *testing.T) {
 		return jsonReply(200, `{"code":0,"data":{"state":"vendor-state","authUrl":"https://copilot.tencent.com/login/index?from=desktop"}}`), nil
 	}}
 	start, err := startLogin(pluginapi.AuthLoginStartRequest{
-		Provider: siteWorkBuddy,
+		Provider: cnProvider,
 		Host:     pluginapi.HostConfigSummary{AuthDir: dir},
 	}, sender)
 	if err != nil {
@@ -116,7 +116,7 @@ func TestStartLoginOpensTheBuildsSignInPage(t *testing.T) {
 	if len(page.Query().Get("loginSessionId")) != 32 {
 		t.Fatalf("loginSessionId = %q", page.Query().Get("loginSessionId"))
 	}
-	if start.Provider != credentialProvider || start.State == "" || !start.ExpiresAt.After(time.Now()) {
+	if start.Provider != cnProvider || start.State == "" || !start.ExpiresAt.After(time.Now()) {
 		t.Fatalf("start = %+v", start)
 	}
 	key, err := loadStateKey(dir)
@@ -127,7 +127,7 @@ func TestStartLoginOpensTheBuildsSignInPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.Site != siteWorkBuddy {
+	if state.Site != cnProvider {
 		t.Fatalf("state site = %q", state.Site)
 	}
 	if vendor, ok := peekFlow(state.Nonce); !ok || vendor != "vendor-state" {
@@ -150,7 +150,7 @@ func TestStartLoginRejectsAnUnknownEntry(t *testing.T) {
 func TestPollLoginReadsTheAccount(t *testing.T) {
 	resetPluginState()
 	dir := t.TempDir()
-	start := startTestLogin(t, dir, siteWorkBuddyAI)
+	start := startTestLogin(t, dir, globalProvider)
 	sender := &fakeSender{reply: func(req pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
 		switch {
 		case strings.Contains(req.URL, "/v2/plugin/auth/token?state=vendor-state"):
@@ -168,17 +168,17 @@ func TestPollLoginReadsTheAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if poll.Status != pluginapi.AuthLoginStatusSuccess || poll.Auth.Provider != credentialProvider {
+	if poll.Status != pluginapi.AuthLoginStatusSuccess || poll.Auth.Provider != globalProvider {
 		t.Fatalf("poll = %+v", poll)
 	}
-	if poll.Auth.Label != "Ada · Acme" || poll.Auth.Metadata["oauth_provider"] != siteWorkBuddyAI {
+	if poll.Auth.Label != "Ada · Acme" || poll.Auth.Metadata["oauth_provider"] != globalProvider {
 		t.Fatalf("auth = %+v", poll.Auth)
 	}
 	var c credential
 	if err := json.Unmarshal(poll.Auth.StorageJSON, &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.Site != siteWorkBuddyAI || c.UID != "u-9" || c.Access != "at-1" || c.Refresh != "rt-1" || c.Domain != "www.workbuddy.ai" {
+	if c.Site != globalProvider || c.UID != "u-9" || c.Access != "at-1" || c.Refresh != "rt-1" || c.Domain != "www.workbuddy.ai" {
 		t.Fatalf("credential = %+v", c)
 	}
 	if c.Expires <= time.Now().UnixMilli() || c.RefreshExpires <= c.Expires {
@@ -192,7 +192,7 @@ func TestPollLoginReadsTheAccount(t *testing.T) {
 func TestPollLoginStaysPending(t *testing.T) {
 	resetPluginState()
 	dir := t.TempDir()
-	start := startTestLogin(t, dir, siteWorkBuddy)
+	start := startTestLogin(t, dir, cnProvider)
 	sender := &fakeSender{reply: func(req pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
 		return jsonReply(200, `{"code":11217,"msg":"the sign-in is not finished"}`), nil
 	}}
@@ -208,7 +208,7 @@ func TestPollLoginStaysPending(t *testing.T) {
 func TestPollLoginEndsAFlowItCannotResume(t *testing.T) {
 	resetPluginState()
 	dir := t.TempDir()
-	start := startTestLogin(t, dir, siteWorkBuddy)
+	start := startTestLogin(t, dir, cnProvider)
 	flowMu.Lock()
 	pendingFlows = map[string]pendingFlow{}
 	flowMu.Unlock()
@@ -231,7 +231,7 @@ func TestHostRefreshSchedule(t *testing.T) {
 	a := authFor(c)
 	raw := map[string]any{}
 	_ = json.Unmarshal(a.StorageJSON, &raw)
-	raw["type"] = credentialProvider
+	raw["type"] = c.Site
 	raw["refresh_token"] = "stale"
 	parsed := parseAuth(pluginapi.AuthParseRequest{RawJSON: mustJSON(t, raw)})
 	sender := &fakeSender{reply: func(pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
@@ -393,7 +393,7 @@ func TestRefreshRotatesTokens(t *testing.T) {
 		}
 		return jsonReply(200, `{"code":0,"data":{"accessToken":"at-2","refreshToken":"rt-2","expiresIn":3600}}`), nil
 	}}
-	resp, err := refreshCredential(pluginapi.AuthRefreshRequest{AuthID: "workbuddy-x.json", StorageJSON: testCredential(siteWorkBuddy)}, sender)
+	resp, err := refreshCredential(pluginapi.AuthRefreshRequest{AuthID: "workbuddy-x.json", StorageJSON: testCredential(cnProvider)}, sender)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,7 +435,7 @@ func TestRefreshPreservesManagementFields(t *testing.T) {
 
 		"request_scoped_errors": []any{map[string]any{"status": 403, "match": []any{"(11128"}, "action": "continue"}},
 	}
-	resp, err := refreshCredential(pluginapi.AuthRefreshRequest{AuthID: "workbuddy-x.json", StorageJSON: testCredential(siteWorkBuddyAI), Metadata: metadata}, sender)
+	resp, err := refreshCredential(pluginapi.AuthRefreshRequest{AuthID: "workbuddy-x.json", StorageJSON: testCredential(globalProvider), Metadata: metadata}, sender)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +444,7 @@ func TestRefreshPreservesManagementFields(t *testing.T) {
 			t.Fatalf("metadata[%q] = %#v, want %#v", key, got, want)
 		}
 	}
-	if got := resp.Auth.Metadata["type"]; got != credentialProvider {
+	if got := resp.Auth.Metadata["type"]; got != globalProvider {
 		t.Fatalf("type = %#v", got)
 	}
 	if _, ok := resp.Auth.Metadata["access"]; ok {
@@ -459,7 +459,7 @@ func TestRefreshSpendsOneTokenOnce(t *testing.T) {
 		<-release
 		return jsonReply(200, `{"code":0,"data":{"accessToken":"at-2","refreshToken":"rt-2"}}`), nil
 	}}
-	storage := testCredential(siteWorkBuddy)
+	storage := testCredential(cnProvider)
 	var wg sync.WaitGroup
 	for i := 0; i < 4; i++ {
 		wg.Add(1)
@@ -483,7 +483,7 @@ func TestRefreshRefusedEndsTheSignIn(t *testing.T) {
 	sender := &fakeSender{reply: func(pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
 		return jsonReply(401, `{"code":401,"msg":"invalid_grant"}`), nil
 	}}
-	_, err := refreshCredential(pluginapi.AuthRefreshRequest{AuthID: "a.json", StorageJSON: testCredential(siteWorkBuddy)}, sender)
+	_, err := refreshCredential(pluginapi.AuthRefreshRequest{AuthID: "a.json", StorageJSON: testCredential(cnProvider)}, sender)
 	var expired *expiredError
 	if !errors.As(err, &expired) {
 		t.Fatalf("err = %#v", err)
@@ -510,7 +510,7 @@ func TestModelsComeFromTheProductConfig(t *testing.T) {
 				{"id":"plain-1","name":"Plain","maxInputTokens":64000}
 			]}}`), nil
 	}}
-	out, err := modelsForAuth(pluginapi.AuthModelRequest{StorageJSON: testCredential(siteWorkBuddy)}, sender)
+	out, err := modelsForAuth(pluginapi.AuthModelRequest{StorageJSON: testCredential(cnProvider)}, sender)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -538,10 +538,10 @@ func TestModelsComeFromTheProductConfig(t *testing.T) {
 
 func TestModelsKeepGLMTextOnlyOnTheAI(t *testing.T) {
 	resetPluginState()
-	if !textOnly(mustSpec(t, siteWorkBuddyAI), "glm-5.3") || textOnly(mustSpec(t, siteWorkBuddy), "glm-5.3") {
+	if !textOnly(mustSpec(t, globalProvider), "glm-5.3") || textOnly(mustSpec(t, cnProvider), "glm-5.3") {
 		t.Fatal("text-only is not per build")
 	}
-	if !messagesOnly(mustSpec(t, siteWorkBuddy), "claude-opus-5.5") || messagesOnly(mustSpec(t, siteWorkBuddyAI), "claude-opus-5.5") {
+	if !messagesOnly(mustSpec(t, cnProvider), "claude-opus-5.5") || messagesOnly(mustSpec(t, globalProvider), "claude-opus-5.5") {
 		t.Fatal("messages-only is not per build")
 	}
 }
@@ -576,7 +576,7 @@ func TestExecuteAggregatesTheStream(t *testing.T) {
 		AuthID:      "workbuddy-x.json",
 		Model:       "glm-5.3",
 		Payload:     body,
-		StorageJSON: testCredential(siteWorkBuddy),
+		StorageJSON: testCredential(cnProvider),
 		Headers:     http.Header{"X-Session-Id": {"sess-1"}},
 	}, sender)
 	if err != nil {
@@ -657,7 +657,7 @@ func TestExecuteMapsRefusals(t *testing.T) {
 		}
 	}}
 	body, _ := json.Marshal(map[string]any{"model": "gpt-5.5", "messages": []map[string]any{{"role": "user", "content": "hi"}}})
-	_, err := execute(pluginapi.ExecutorRequest{Model: "gpt-5.5", Payload: body, StorageJSON: testCredential(siteWorkBuddy)}, sender)
+	_, err := execute(pluginapi.ExecutorRequest{Model: "gpt-5.5", Payload: body, StorageJSON: testCredential(cnProvider)}, sender)
 	var perr *pluginabi.Error
 	if !errors.As(err, &perr) || perr.HTTPStatus != http.StatusTooManyRequests {
 		t.Fatalf("err = %#v", err)
@@ -681,7 +681,7 @@ func TestChannelRefusalLeavesCredentialSelectionToCPA(t *testing.T) {
 		return jsonReply(200, `data: {"choices":[{"delta":{"content":"ok"}}]}`), nil
 	}}
 	req := pluginapi.ExecutorRequest{
-		AuthID: "first", StorageJSON: testCredential(siteWorkBuddy), Model: "glm-5.3",
+		AuthID: "first", StorageJSON: testCredential(cnProvider), Model: "glm-5.3",
 		Payload:  []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 		Metadata: map[string]any{"request_id": "same-request"},
 	}
@@ -711,7 +711,7 @@ func TestExecutePreservesRefusalInOKResponse(t *testing.T) {
 			}
 			return jsonReply(200, raw), nil
 		}}
-		_, err := execute(pluginapi.ExecutorRequest{Model: "glm-5.3", Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`), StorageJSON: testCredential(siteWorkBuddy)}, sender)
+		_, err := execute(pluginapi.ExecutorRequest{Model: "glm-5.3", Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`), StorageJSON: testCredential(cnProvider)}, sender)
 		var detail *pluginabi.Error
 		if !errors.As(err, &detail) || detail.Code != "forbidden" || !strings.Contains(detail.Message, "upstream HTTP 200") || !strings.Contains(detail.Message, "trace-123") {
 			t.Fatalf("unexpected refusal for %q: %#v", raw, err)
@@ -754,7 +754,7 @@ func TestExecuteRejectsUnknownModels(t *testing.T) {
 		return jsonReply(200, `{"code":0,"data":{"agents":[{"name":"cli","models":["gpt-5.5"]}],"models":[{"id":"gpt-5.5"}]}}`), nil
 	}}
 	body, _ := json.Marshal(map[string]any{"model": "nope", "messages": []map[string]any{{"role": "user", "content": "hi"}}})
-	_, err := execute(pluginapi.ExecutorRequest{Model: "nope", Payload: body, StorageJSON: testCredential(siteWorkBuddy)}, sender)
+	_, err := execute(pluginapi.ExecutorRequest{Model: "nope", Payload: body, StorageJSON: testCredential(cnProvider)}, sender)
 	var perr *pluginabi.Error
 	if !errors.As(err, &perr) || perr.HTTPStatus != http.StatusBadRequest || perr.Code != "unknown_model" {
 		t.Fatalf("err = %#v", err)
@@ -802,7 +802,7 @@ func TestExecuteStreamForwardsFrames(t *testing.T) {
 		pumpFinished = nil
 	}()
 	body, _ := json.Marshal(map[string]any{"model": "glm-5.3", "messages": []map[string]any{{"role": "user", "content": "hi"}}})
-	out, err := executeStream(pluginapi.ExecutorRequest{Model: "glm-5.3", Stream: true, Payload: body, StorageJSON: testCredential(siteWorkBuddy)}, "cb", "stream-out", sender)
+	out, err := executeStream(pluginapi.ExecutorRequest{Model: "glm-5.3", Stream: true, Payload: body, StorageJSON: testCredential(cnProvider)}, "cb", "stream-out", sender)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -882,7 +882,7 @@ func TestExecuteStreamFramesTailAndPrefixedEvents(t *testing.T) {
 		pumpFinished = nil
 	}()
 	body, _ := json.Marshal(map[string]any{"model": "glm-5.3", "messages": []map[string]any{{"role": "user", "content": "hi"}}})
-	if _, err := executeStream(pluginapi.ExecutorRequest{Model: "glm-5.3", Stream: true, Payload: body, StorageJSON: testCredential(siteWorkBuddy)}, "cb", "stream-out", sender); err != nil {
+	if _, err := executeStream(pluginapi.ExecutorRequest{Model: "glm-5.3", Stream: true, Payload: body, StorageJSON: testCredential(cnProvider)}, "cb", "stream-out", sender); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -1028,7 +1028,7 @@ func TestExecuteStreamRejectsARefusalInsideAnOKStream(t *testing.T) {
 		pumpFinished = nil
 	}()
 	body, _ := json.Marshal(map[string]any{"model": "glm-5.3", "messages": []map[string]any{{"role": "user", "content": "hi"}}})
-	_, err := executeStream(pluginapi.ExecutorRequest{Model: "glm-5.3", Payload: body, StorageJSON: testCredential(siteWorkBuddy)}, "cb", "stream-out", sender)
+	_, err := executeStream(pluginapi.ExecutorRequest{Model: "glm-5.3", Payload: body, StorageJSON: testCredential(cnProvider)}, "cb", "stream-out", sender)
 	select {
 	case <-finished:
 	case <-time.After(2 * time.Second):
@@ -1062,8 +1062,8 @@ func TestRefusedModelIsReadFromBothWordings(t *testing.T) {
 
 func TestDenialsArePerAccountAndLapse(t *testing.T) {
 	resetPluginState()
-	one := credential{Site: siteWorkBuddyAI, UID: "u-1"}
-	two := credential{Site: siteWorkBuddyAI, UID: "u-2"}
+	one := credential{Site: globalProvider, UID: "u-1"}
+	two := credential{Site: globalProvider, UID: "u-2"}
 	models := []workbuddyModel{{Key: "gpt-6.1-sol"}, {Key: "gpt-5.5"}}
 	denyModel(one, "GPT-6.1-SOL", "personal_free_user")
 	if got := offerable(one, models); len(got) != 1 || got[0].Key != "gpt-5.5" {
@@ -1089,7 +1089,7 @@ func TestNoStaticFallbackBeforeOrAfterDenial(t *testing.T) {
 	sender := &fakeSender{reply: func(pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
 		return jsonReply(200, `{"code":0,"data":{"models":[{"id":"auto"}]}}`), nil
 	}}
-	for _, site := range []string{siteWorkBuddy, siteWorkBuddyAI} {
+	for _, site := range []string{cnProvider, globalProvider} {
 		c := credential{Site: site, UID: "user-1"}
 		spec := mustSpec(t, site)
 		if _, ok := findModel(sender, c, spec, "glm-5.3"); ok {
@@ -1111,7 +1111,7 @@ func TestExcludedModelsAreNeverAdvertised(t *testing.T) {
 	sender := &fakeSender{reply: func(req pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
 		return jsonReply(200, `{"code":0,"data":{"agents":[{"name":"cli","models":["gpt-6-luna","glm-5.3","gpt-5.5"]}],"models":[{"id":"gpt-6-luna"},{"id":"glm-5.3"},{"id":"gpt-5.5"}]}}`), nil
 	}}
-	storage := testCredential(siteWorkBuddyAI)
+	storage := testCredential(globalProvider)
 	models, err := modelsForAuth(pluginapi.AuthModelRequest{StorageJSON: storage}, sender)
 	if err != nil {
 		t.Fatal(err)
@@ -1234,7 +1234,7 @@ func TestARefusalOutlivesTheProcess(t *testing.T) {
 	resetPluginState()
 	dir := t.TempDir()
 	useTestAuthDir(t, dir)
-	one := credential{Site: siteWorkBuddyAI, UID: "user-1"}
+	one := credential{Site: globalProvider, UID: "user-1"}
 	denyModel(one, "gpt-6-luna", "personal_free_user")
 	if !modelDenied(one, "gpt-6-luna") {
 		t.Fatal("the refusal was not recorded")
@@ -1252,7 +1252,7 @@ func TestARefusalOutlivesTheProcess(t *testing.T) {
 		t.Fatal("the refusal was not read back from disk")
 	}
 	// A different account is not affected by another's refusal.
-	if modelDenied(credential{Site: siteWorkBuddyAI, UID: "user-2"}, "gpt-6-luna") {
+	if modelDenied(credential{Site: globalProvider, UID: "user-2"}, "gpt-6-luna") {
 		t.Fatal("one account's refusal hid another account's model")
 	}
 	// A lapsed record is not read back either.
@@ -1283,7 +1283,7 @@ func TestOfflineModelCannotReturnViaFallback(t *testing.T) {
 		}
 		return jsonReply(400, `{"code":11166,"msg":"model is offline"}`), nil
 	}}
-	req := pluginapi.ExecutorRequest{StorageJSON: testCredential(siteWorkBuddy), Model: "glm-5.3", Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
+	req := pluginapi.ExecutorRequest{StorageJSON: testCredential(cnProvider), Model: "glm-5.3", Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
 	for i := 0; i < 2; i++ {
 		_, err := execute(req, sender)
 		var detail *pluginabi.Error
@@ -1313,7 +1313,7 @@ func TestAModelThePlanRefusesIsHiddenAndNotRetried(t *testing.T) {
 		}
 	}}
 	body, _ := json.Marshal(map[string]any{"model": "gpt-6.1-sol", "messages": []map[string]any{{"role": "user", "content": "hi"}}})
-	storage := testCredential(siteWorkBuddyAI)
+	storage := testCredential(globalProvider)
 	_, err := execute(pluginapi.ExecutorRequest{Model: "gpt-6.1-sol", Payload: body, StorageJSON: storage}, sender)
 	var perr *pluginabi.Error
 	if !errors.As(err, &perr) || perr.HTTPStatus != http.StatusBadRequest || perr.Code != "unknown_model" {
@@ -1353,7 +1353,7 @@ func TestAPlanRefusalUsesTheModelSupportCode(t *testing.T) {
 		}
 	}}
 	body, _ := json.Marshal(map[string]any{"model": "gemini-3.8-flash", "messages": []map[string]any{{"role": "user", "content": "hi"}}})
-	_, err := execute(pluginapi.ExecutorRequest{Model: "gemini-3.8-flash", Payload: body, StorageJSON: testCredential(siteWorkBuddyAI)}, sender)
+	_, err := execute(pluginapi.ExecutorRequest{Model: "gemini-3.8-flash", Payload: body, StorageJSON: testCredential(globalProvider)}, sender)
 	var perr *pluginabi.Error
 	if !errors.As(err, &perr) || perr.HTTPStatus != http.StatusBadRequest {
 		t.Fatalf("err = %#v", err)
@@ -1406,7 +1406,7 @@ func TestAMidStreamRefusalClosesWithItsStatus(t *testing.T) {
 		closeHostStreamWith = closeStreamWithError
 	}()
 	body, _ := json.Marshal(map[string]any{"model": "glm-5.3", "messages": []map[string]any{{"role": "user", "content": "hi"}}})
-	out, err := executeStream(pluginapi.ExecutorRequest{Model: "glm-5.3", Payload: body, StorageJSON: testCredential(siteWorkBuddy)}, "cb", "stream-out", sender)
+	out, err := executeStream(pluginapi.ExecutorRequest{Model: "glm-5.3", Payload: body, StorageJSON: testCredential(cnProvider)}, "cb", "stream-out", sender)
 	close(releaseRead)
 	select {
 	case <-finished:
@@ -1454,7 +1454,7 @@ func TestACanceledRequestIsTheCallersNotTheCredentials(t *testing.T) {
 			return sender.reply(req)
 		}}
 		body, _ := json.Marshal(map[string]any{"model": "glm-5.3", "messages": []map[string]any{{"role": "user", "content": "hi"}}})
-		_, err := execute(pluginapi.ExecutorRequest{Model: "glm-5.3", Payload: body, StorageJSON: testCredential(siteWorkBuddy)}, listing)
+		_, err := execute(pluginapi.ExecutorRequest{Model: "glm-5.3", Payload: body, StorageJSON: testCredential(cnProvider)}, listing)
 		var perr *pluginabi.Error
 		if !errors.As(err, &perr) {
 			t.Fatalf("%q: err = %#v", tc.cause, err)
@@ -1501,7 +1501,7 @@ func TestExecuteStreamAnswersBeforeAThinkingModel(t *testing.T) {
 	}()
 	body, _ := json.Marshal(map[string]any{"model": "glm-5.3", "messages": []map[string]any{{"role": "user", "content": "hi"}}})
 	at := time.Now()
-	if _, err := executeStream(pluginapi.ExecutorRequest{Model: "glm-5.3", Payload: body, StorageJSON: testCredential(siteWorkBuddy)}, "cb", "stream-out", sender); err != nil {
+	if _, err := executeStream(pluginapi.ExecutorRequest{Model: "glm-5.3", Payload: body, StorageJSON: testCredential(cnProvider)}, "cb", "stream-out", sender); err != nil {
 		t.Fatal(err)
 	}
 	if waited := time.Since(at); waited > firstFrameWindow*5 {
@@ -1544,7 +1544,7 @@ func TestExecuteStreamReportsACanceledCaller(t *testing.T) {
 		pumpFinished = nil
 	}()
 	body, _ := json.Marshal(map[string]any{"model": "glm-5.3", "messages": []map[string]any{{"role": "user", "content": "hi"}}})
-	_, err := executeStream(pluginapi.ExecutorRequest{Model: "glm-5.3", Payload: body, StorageJSON: testCredential(siteWorkBuddy)}, "cb", "stream-out", sender)
+	_, err := executeStream(pluginapi.ExecutorRequest{Model: "glm-5.3", Payload: body, StorageJSON: testCredential(cnProvider)}, "cb", "stream-out", sender)
 	var perr *pluginabi.Error
 	if !errors.As(err, &perr) || perr.HTTPStatus != 499 || perr.Code != "client_closed" {
 		t.Fatalf("err = %#v", err)
@@ -1567,7 +1567,7 @@ func TestCountTokensIsNotInvented(t *testing.T) {
 func startTestLogin(t *testing.T, dir, site string) pluginapi.AuthLoginStartResponse {
 	t.Helper()
 	sender := &fakeSender{reply: func(req pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
-		if !strings.Contains(req.URL, "platform="+site) {
+		if !strings.Contains(req.URL, "platform="+mustSpec(t, site).Platform) {
 			t.Fatalf("start URL = %s", req.URL)
 		}
 		return jsonReply(200, `{"code":0,"data":{"state":"vendor-state","authUrl":"`+mustSpec(t, site).Endpoint+`/login"}}`), nil

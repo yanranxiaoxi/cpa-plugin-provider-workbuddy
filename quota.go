@@ -77,7 +77,7 @@ type enterpriseUsage struct {
 
 // quota describes the provider: one product, no reset from a panel.
 func quotaDescription() pluginapi.QuotaDescribeResponse {
-	return pluginapi.QuotaDescribeResponse{SupportedProviders: []string{credentialProvider}, DisplayName: "WorkBuddy", SupportsReset: false}
+	return pluginapi.QuotaDescribeResponse{SupportedProviders: providerIDs(), DisplayName: "WorkBuddy", SupportsReset: false}
 }
 
 func quotaReset() pluginapi.QuotaResetResponse {
@@ -111,7 +111,7 @@ func meterPage(sender httpSender, spec siteSpec, c credential, path string, body
 func quotaFetch(req pluginapi.QuotaFetchRequest, sender httpSender) (pluginapi.QuotaFetchResponse, error) {
 	out := pluginapi.QuotaFetchResponse{}
 	c, err := readCredential(req.StorageJSON)
-	if err != nil {
+	if err != nil || c.Disabled || !c.matches(req.Provider) {
 		return out, pluginabiError("invalid_auth", "invalid WorkBuddy credential", 401)
 	}
 	spec, ok := configuredSpec(c.Site)
@@ -160,8 +160,8 @@ func quotaFetch(req pluginapi.QuotaFetchRequest, sender httpSender) (pluginapi.Q
 	} else if len(windows) == 0 && (summary.IsPaidUser || len(summary.Packages) > 0 || len(summary.CreditGroups) > 0 || (summary.Packages == nil && summary.CreditGroups == nil)) {
 		return out, pluginabiError("usage_error", "Credit balance unavailable", 502)
 	}
-	out.Subscription = &pluginapi.QuotaSubscription{Plan: planName(c, summary), TierName: "WorkBuddy"}
-	group := pluginapi.QuotaGroup{DisplayName: "WorkBuddy"}
+	out.Subscription = &pluginapi.QuotaSubscription{Plan: planName(c, summary), TierName: spec.Name}
+	group := pluginapi.QuotaGroup{DisplayName: spec.Name}
 	if len(windows) == 0 {
 		// An account with no credits at all is out of credits, not unknown: its
 		// plan's pool reads 0 of 0, the way WorkBuddy's own panel shows it.

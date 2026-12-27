@@ -26,7 +26,7 @@ var currentConfig = defaults()
 
 func defaults() config {
 	return config{
-		Site:           siteWorkBuddy,
+		Site:           cnProvider,
 		MaxConcurrency: 3,
 	}
 }
@@ -42,10 +42,10 @@ func configure(raw []byte) error {
 	}
 	c.Site = strings.ToLower(strings.TrimSpace(c.Site))
 	if c.Site == "" {
-		c.Site = siteWorkBuddy
+		c.Site = cnProvider
 	}
 	if _, ok := siteFor(c.Site); !ok {
-		return fmt.Errorf("invalid workbuddy plugin configuration: site must be workbuddy or workbuddy-ai")
+		return fmt.Errorf("invalid workbuddy plugin configuration: site must be workbuddy-cn or workbuddy-global")
 	}
 	if c.MaxConcurrency < 1 || c.MaxConcurrency > 100 {
 		return fmt.Errorf("invalid workbuddy plugin configuration: max_concurrency must be 1-100")

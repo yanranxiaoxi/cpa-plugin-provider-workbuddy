@@ -93,14 +93,14 @@ func TestQuotaFetchNormalizesAndNamesThePlan(t *testing.T) {
 			return pluginapi.HTTPResponse{}, nil
 		}
 	}}
-	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(siteWorkBuddy)}, sender)
+	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(cnProvider)}, sender)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Subscription == nil || out.Subscription.Plan != "Paid plan" || out.Subscription.TierName != "WorkBuddy" {
+	if out.Subscription == nil || out.Subscription.Plan != "Paid plan" || out.Subscription.TierName != cnName {
 		t.Fatalf("subscription = %+v", out.Subscription)
 	}
-	if len(out.Groups) != 1 || out.Groups[0].DisplayName != "WorkBuddy" || len(out.Groups[0].Buckets) != 3 {
+	if len(out.Groups) != 1 || out.Groups[0].DisplayName != cnName || len(out.Groups[0].Buckets) != 3 {
 		t.Fatalf("groups = %+v", out.Groups)
 	}
 	total := out.Groups[0].Buckets[0]
@@ -167,7 +167,7 @@ func TestQuotaFetchReadsAFreeAccountsResetFromTheSlice(t *testing.T) {
 			return pluginapi.HTTPResponse{}, nil
 		}
 	}}
-	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(siteWorkBuddy)}, sender)
+	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(cnProvider)}, sender)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestQuotaFetchAsksThePackageMeterAsWorkBuddysClientDoes(t *testing.T) {
 		}
 		return jsonReply(200, `{"code":0,"data":`+summaryWithoutCycles+`}`), nil
 	}}
-	if _, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(siteWorkBuddy)}, sender); err != nil {
+	if _, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(cnProvider)}, sender); err != nil {
 		t.Fatal(err)
 	}
 	if body["ProductCode"] != "p_tcaca" {
@@ -243,7 +243,7 @@ func TestQuotaFetchFallsBackToTheVersionedPackageMeter(t *testing.T) {
 			return pluginapi.HTTPResponse{}, nil
 		}
 	}}
-	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(siteWorkBuddy)}, sender)
+	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(cnProvider)}, sender)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestQuotaFetchLeavesTheResetUnknownWhenTheCycleIsOver(t *testing.T) {
 		}
 		return jsonReply(200, `{"code":0,"data":`+summaryWithoutCycles+`}`), nil
 	}}
-	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(siteWorkBuddy)}, sender)
+	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(cnProvider)}, sender)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func TestQuotaFetchKeepsTheReadingWhenThePackageMeterFails(t *testing.T) {
 		}
 		return jsonReply(200, `{"code":0,"data":`+summaryWithoutCycles+`}`), nil
 	}}
-	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(siteWorkBuddy)}, sender)
+	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(cnProvider)}, sender)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +354,7 @@ func TestReadPackagesFollowsTheStatedCount(t *testing.T) {
 		t.Fatalf("asked for page %v", page)
 		return pluginapi.HTTPResponse{}, nil
 	}}
-	c, err := readCredential(testCredential(siteWorkBuddy))
+	c, err := readCredential(testCredential(cnProvider))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,7 +389,7 @@ func TestQuotaFetchUsesTheEnterpriseMeter(t *testing.T) {
 			return jsonReply(200, `{"code":0,"data":{"IsPaidUser":true,"Packages":[]}}`), nil
 		}
 	}}
-	storage, _ := json.Marshal(credential{Site: siteWorkBuddy, Access: "at", UID: "u-1", EnterpriseID: "ent-1", Expires: time.Now().Add(time.Hour).UnixMilli()})
+	storage, _ := json.Marshal(credential{Site: cnProvider, Access: "at", UID: "u-1", EnterpriseID: "ent-1", Expires: time.Now().Add(time.Hour).UnixMilli()})
 	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: storage}, sender)
 	if err != nil {
 		t.Fatal(err)
@@ -422,7 +422,7 @@ func TestQuotaFetchDoesNotSpendTheRefreshToken(t *testing.T) {
 		}
 		return jsonReply(401, `{"code":401,"msg":"invalid_token"}`), nil
 	}}
-	_, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(siteWorkBuddy)}, sender)
+	_, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(cnProvider)}, sender)
 	if err == nil || !strings.Contains(err.Error(), "sign in again") {
 		t.Fatalf("err = %v", err)
 	}
@@ -435,7 +435,7 @@ func TestQuotaFetchReportsAFreeAccountWithNoCredits(t *testing.T) {
 	sender := &fakeSender{reply: func(pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
 		return jsonReply(200, `{"code":0,"data":{"IsPaidUser":false,"Packages":[]}}`), nil
 	}}
-	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(siteWorkBuddy)}, sender)
+	out, err := quotaFetch(pluginapi.QuotaFetchRequest{StorageJSON: testCredential(cnProvider)}, sender)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +449,7 @@ func TestQuotaFetchReportsAFreeAccountWithNoCredits(t *testing.T) {
 
 func TestQuotaFetchSaysWhenTheSignInIsGone(t *testing.T) {
 	resetPluginState()
-	storage, _ := json.Marshal(credential{Site: siteWorkBuddy, Access: "at", UID: "u-1"})
+	storage, _ := json.Marshal(credential{Site: cnProvider, Access: "at", UID: "u-1"})
 	sender := &fakeSender{reply: func(pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
 		return jsonReply(401, `{"code":401,"msg":"invalid_token"}`), nil
 	}}

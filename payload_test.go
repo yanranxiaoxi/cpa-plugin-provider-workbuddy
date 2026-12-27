@@ -294,10 +294,10 @@ func TestSessionIDsSurviveRestart(t *testing.T) {
 		attend(h, nil, "same session", credential{UID: "user", Site: site})
 		return h.Get("X-Conversation-ID")
 	}
-	a := get(dir, siteWorkBuddy)
-	other := get(t.TempDir(), siteWorkBuddy)
-	again := get(dir, siteWorkBuddy)
-	if a == "" || a != again || a == other || a == get(dir, siteWorkBuddyAI) {
+	a := get(dir, cnProvider)
+	other := get(t.TempDir(), cnProvider)
+	again := get(dir, cnProvider)
+	if a == "" || a != again || a == other || a == get(dir, globalProvider) {
 		t.Error("conversation IDs must be stable and isolated by install and site")
 	}
 }

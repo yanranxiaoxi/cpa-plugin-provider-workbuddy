@@ -1,6 +1,10 @@
 """Build a test-only Go overlay with a loopback upstream. CPA_BIN must be absolute."""
-import http.server, os, json, pathlib, tempfile, threading, urllib.request, socket, time, subprocess
+import http.server, os, json, secrets, tempfile, threading, urllib.request, socket, time, subprocess
 from pathlib import Path
+region=os.environ.get('TEST_REGION','cn')
+assert region in ('cn','global')
+provider='workbuddy-'+region
+management=secrets.token_hex(24)
 release = threading.Event()
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -9,6 +13,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b'{"code":0,"data":{"agents":[{"name":"cli","models":["wb-test"]}],"models":[{"id":"wb-test","name":"Fixture","maxInputTokens":8000}]}}')
     def do_POST(self):
         body=json.loads(self.rfile.read(int(self.headers['content-length'])))
+        if self.path.endswith('/auth/token/refresh'):
+            assert self.headers['X-Refresh-Token']=='test-refresh'
+            self.send_response(200);self.end_headers()
+            self.wfile.write(b'{"code":0,"data":{"accessToken":"test-updated","refreshToken":"test-new","expiresIn":3600}}')
+            return
+        assert self.headers['Authorization']=='Bearer test-updated'
         assert body['stream'] and self.headers['User-Agent'].startswith('provider-workbuddy/')
         self.send_response(200);self.send_header('Content-Type','text/event-stream');self.end_headers()
         for word in ('early','late'):
@@ -19,10 +29,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 with tempfile.TemporaryDirectory() as td, http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
     threading.Thread(target=server.serve_forever,daemon=True).start()
     root=Path(td);(root/'auth').mkdir();(root/'plugins').mkdir()
-    src=Path('credential.go').resolve();mock=root/'mock.go';mock.write_text(src.read_text().replace('https://copilot.tencent.com',f'http://127.0.0.1:{server.server_port}'))
+    src=Path('credential.go').resolve();mock=root/'mock.go';mock.write_text(src.read_text().replace('https://copilot.tencent.com' if region=='cn' else 'https://www.workbuddy.ai',f'http://127.0.0.1:{server.server_port}'))
     overlay=root/'overlay.json';overlay.write_text(json.dumps({'Replace':{str(src):str(mock)}}))
     subprocess.run(['go','build','-trimpath','-overlay',str(overlay),'-buildmode=c-shared','-o',str(root/'plugins/provider-workbuddy.so'),'.'],check=True)
-    (root/'auth/test.json').write_text(json.dumps(dict(type='workbuddy',site='workbuddy',access='test-only',uid='test-user',expires=2000000000000)))
+    (root/'auth/test.json').write_text(json.dumps(dict(type=provider,site=provider,oauth_provider=provider,auth_kind='oauth',access='test-only',refresh='test-refresh',note='preserve',uid='test-user',expires=2000000000000)))
     with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
     (root/'config.yaml').write_text(f'''server:
   host: 127.0.0.1
@@ -30,6 +40,7 @@ with tempfile.TemporaryDirectory() as td, http.server.ThreadingHTTPServer(('127.
 access:
   api-keys: [test-local]
 management:
+  secret-key: "{management}"
   disable-control-panel: true
 oauth:
   auth-dir: {root}/auth
@@ -53,7 +64,15 @@ plugins:
             except OSError:pass
             time.sleep(.1)
         else:raise RuntimeError('no models')
-        for path in ['chat/completions','responses','messages']:
+        headers={'Authorization':'Bearer '+management,'Content-Type':'application/json'}
+        req=urllib.request.Request(f'http://127.0.0.1:{port}/v8/management/credentials/refresh',b'{"all":true}',headers)
+        with urllib.request.urlopen(req,timeout=8) as r:
+            results=json.load(r)['results'];assert len(results)==1 and results[0]['success'],results
+        saved=json.loads((root/'auth/test.json').read_text())
+        assert saved['type']==saved['oauth_provider']==saved['site']==provider
+        assert saved['refresh']==saved['refresh_token']=='test-new' and saved['note']=='preserve'
+        print(provider,'bulk refresh OK')
+        for path in ['chat/completions' ,'responses','messages']:
             for stream in [True,False]:
                 data={'model':'wb-test','stream':stream}
                 if path=='responses':data['input']='hello'

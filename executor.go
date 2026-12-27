@@ -49,7 +49,7 @@ type requestPlan struct {
 func prepareRequest(req pluginapi.ExecutorRequest, sender httpSender) (requestPlan, error) {
 	var plan requestPlan
 	c, err := readCredential(req.StorageJSON)
-	if err != nil {
+	if err != nil || c.Disabled || !c.matches(req.AuthProvider) {
 		return plan, pluginabi.NewError("invalid_auth", "invalid WorkBuddy credential", 401)
 	}
 	spec, ok := configuredSpec(c.Site)

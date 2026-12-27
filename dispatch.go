@@ -58,8 +58,8 @@ func unmarshal(raw []byte, out any) error {
 // two cards are distinguishable at a glance.
 func authEntries() []pluginapi.AuthProviderEntry {
 	return []pluginapi.AuthProviderEntry{
-		{Identifier: siteWorkBuddy, Name: "WorkBuddy", Logo: resourceAssetURL(workbuddyMark)},
-		{Identifier: siteWorkBuddyAI, Name: "WorkBuddy AI", Logo: resourceAssetURL(aiLogo)},
+		{Identifier: cnProvider, Name: cnName, Logo: resourceAssetURL(workbuddyMark)},
+		{Identifier: globalProvider, Name: globalName, Logo: resourceAssetURL(aiLogo)},
 	}
 }
 
@@ -73,7 +73,7 @@ func registration() any {
 			GitHubRepository: "https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-workbuddy",
 			Logo:             resourceAssetURL(pluginLogo),
 			ConfigFields: []pluginapi.ConfigField{
-				{Name: "site", Type: pluginapi.ConfigFieldTypeEnum, Default: siteWorkBuddy, EnumValues: []string{siteWorkBuddy, siteWorkBuddyAI}, Description: "Fallback sign-in build for a login request that names no entry: workbuddy (the default, the China build) or workbuddy-ai (the international build). The panel's WorkBuddy / WorkBuddy AI entries pick their own build and do not read this."},
+				{Name: "site", Type: pluginapi.ConfigFieldTypeEnum, Default: cnProvider, EnumValues: []string{cnProvider, globalProvider}, Description: "Default region when no login entry was selected."},
 				{Name: "max_concurrency", Type: pluginapi.ConfigFieldTypeInteger, Default: 3, Description: "Maximum simultaneous requests per credential (default 3)."},
 				{Name: "exclude_models", Type: pluginapi.ConfigFieldTypeArray, Default: []string{}, Description: "Model ids this plugin never advertises. WorkBuddy's product config lists models an account's plan does not include, and that is only learned by being refused; naming them here keeps CPA from routing those models to this credential in the first place. A refused model is otherwise hidden on its own for twelve hours."},
 			},
@@ -106,20 +106,8 @@ func handleMethod(method string, raw []byte) (any, error) {
 		return registration(), nil
 	case "plugin.quiesce", "plugin.shutdown":
 		return map[string]any{}, nil
-	case "auth.identifier":
-		// entries is schema 10; identifiers alone keep older hosts working.
-		// credential_providers tells the host that credentials typed "workbuddy"
-		// belong to this plugin.
-		return map[string]any{
-			"identifier":           credentialProvider,
-			"identifiers":          []string{siteWorkBuddy, siteWorkBuddyAI},
-			"credential_providers": []string{credentialProvider},
-			"entries":              authEntries(),
-		}, nil
-	case "executor.identifier", "quota.identifier":
-		// The executor and quota providers route by the credential key, not by a
-		// login entry: both builds share one provider.
-		return map[string]string{"identifier": credentialProvider}, nil
+	case "auth.identifier", "executor.identifier", "quota.identifier":
+		return map[string]any{"identifier": cnProvider, "identifiers": providerIDs(), "credential_providers": providerIDs(), "entries": authEntries()}, nil
 	case "auth.parse":
 		var r pluginapi.AuthParseRequest
 		if err := unmarshal(raw, &r); err != nil {

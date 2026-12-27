@@ -63,18 +63,18 @@ func TestAuthIdentifierPublishesTwoEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := out.(map[string]any)
-	if got["identifier"] != credentialProvider || got["credential_providers"].([]string)[0] != credentialProvider {
+	if got["identifier"] != cnProvider || !reflect.DeepEqual(got["credential_providers"], providerIDs()) {
 		t.Fatalf("identifier = %v", got)
 	}
 	ids := got["identifiers"].([]string)
-	if len(ids) != 2 || ids[0] != siteWorkBuddy || ids[1] != siteWorkBuddyAI {
+	if len(ids) != 2 || ids[0] != cnProvider || ids[1] != globalProvider {
 		t.Fatalf("identifiers = %v", ids)
 	}
 	entries := got["entries"].([]pluginapi.AuthProviderEntry)
 	if len(entries) != 2 {
 		t.Fatalf("entries = %v", entries)
 	}
-	if entries[0].Identifier != siteWorkBuddy || entries[0].Name != "WorkBuddy" || entries[1].Name != "WorkBuddy AI" {
+	if entries[0].Identifier != cnProvider || entries[0].Name != cnName || entries[1].Name != globalName || entries[1].Identifier != globalProvider {
 		t.Fatalf("entries = %+v", entries)
 	}
 	if entries[0].Logo == entries[1].Logo {
@@ -88,7 +88,7 @@ func TestAuthIdentifierPublishesTwoEntries(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if out.(map[string]string)["identifier"] != credentialProvider {
+		if !reflect.DeepEqual(out.(map[string]any)["identifiers"], providerIDs()) {
 			t.Fatalf("%s = %v", method, out)
 		}
 	}
@@ -96,8 +96,8 @@ func TestAuthIdentifierPublishesTwoEntries(t *testing.T) {
 
 func TestParseAuthReadsPersistedFile(t *testing.T) {
 	raw := map[string]any{
-		"type":            "workbuddy",
-		"site":            siteWorkBuddyAI,
+		"type":            globalProvider,
+		"site":            globalProvider,
 		"access":          "at",
 		"refresh":         "rt",
 		"expires":         1900000000000,
@@ -105,19 +105,19 @@ func TestParseAuthReadsPersistedFile(t *testing.T) {
 		"name":            "Ada",
 		"enterprise_id":   "ent-1",
 		"enterprise_name": "Acme",
-		"oauth_provider":  siteWorkBuddyAI,
+		"oauth_provider":  globalProvider,
 	}
 	body, _ := json.Marshal(raw)
-	req, _ := json.Marshal(pluginapi.AuthParseRequest{Provider: siteWorkBuddyAI, FileName: "workbuddy-x.json", RawJSON: body})
+	req, _ := json.Marshal(pluginapi.AuthParseRequest{Provider: globalProvider, FileName: "workbuddy-x.json", RawJSON: body})
 	out, err := handleMethod("auth.parse", req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp := out.(pluginapi.AuthParseResponse)
-	if !resp.Handled || resp.Auth.Provider != credentialProvider {
+	if !resp.Handled || resp.Auth.Provider != globalProvider {
 		t.Fatalf("parse = %+v", resp)
 	}
-	if resp.Auth.Metadata["oauth_provider"] != siteWorkBuddyAI {
+	if resp.Auth.Metadata["oauth_provider"] != globalProvider {
 		t.Fatalf("auth = %+v", resp.Auth)
 	}
 	if resp.Auth.Label != "Ada · Acme" {
@@ -134,8 +134,8 @@ func TestParseAuthReadsPersistedFile(t *testing.T) {
 // unpersisted (the console reports "CPA did not persist note").
 func TestParseAuthPreservesManagementFields(t *testing.T) {
 	persisted := map[string]any{
-		"type":            "workbuddy",
-		"site":            siteWorkBuddyAI,
+		"type":            globalProvider,
+		"site":            globalProvider,
 		"access":          "at",
 		"refresh":         "rt",
 		"expires":         1900000000000,
@@ -144,7 +144,7 @@ func TestParseAuthPreservesManagementFields(t *testing.T) {
 		"enterprise_id":   "ent-1",
 		"enterprise_name": "Acme",
 		"email":           "dev@example.test",
-		"oauth_provider":  "stale-entry",
+		"oauth_provider":  globalProvider,
 		"note":            "work account",
 		"prefix":          "w",
 		"priority":        7,
@@ -168,7 +168,7 @@ func TestParseAuthPreservesManagementFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	credentialKeys := map[string]bool{"site": true, "access": true, "refresh": true, "expires": true, "uid": true, "name": true, "enterprise_id": true, "enterprise_name": true}
-	resp := parseAuth(pluginapi.AuthParseRequest{Provider: siteWorkBuddyAI, FileName: "workbuddy-x.json", RawJSON: body})
+	resp := parseAuth(pluginapi.AuthParseRequest{Provider: globalProvider, FileName: "workbuddy-x.json", RawJSON: body})
 	if !resp.Handled {
 		t.Fatal("credential not recognized")
 	}
@@ -184,13 +184,13 @@ func TestParseAuthPreservesManagementFields(t *testing.T) {
 			t.Fatalf("metadata[%q] = %#v, want %#v", key, got, expected)
 		}
 	}
-	if got := resp.Auth.Metadata["type"]; got != credentialProvider {
+	if got := resp.Auth.Metadata["type"]; got != globalProvider {
 		t.Fatalf("type = %#v", got)
 	}
 	if got := resp.Auth.Metadata["email"]; got != want["email"] {
 		t.Fatalf("email = %#v", got)
 	}
-	if got := resp.Auth.Metadata["oauth_provider"]; got != siteWorkBuddyAI {
+	if got := resp.Auth.Metadata["oauth_provider"]; got != globalProvider {
 		t.Fatalf("oauth_provider = %#v", got)
 	}
 	for key := range credentialKeys {
@@ -267,8 +267,8 @@ func TestManagementRejectsWritesAndUnknownPaths(t *testing.T) {
 func TestConfigurationValidation(t *testing.T) {
 	valid := []string{
 		"",
-		"site: workbuddy-ai",
-		"site: workbuddy\nmax_concurrency: 5",
+		"site: workbuddy-global",
+		"site: workbuddy-cn\nmax_concurrency: 5",
 	}
 	for _, raw := range valid {
 		if err := configure([]byte(raw)); err != nil {

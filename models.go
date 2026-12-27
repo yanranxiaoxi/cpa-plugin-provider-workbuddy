@@ -308,15 +308,15 @@ func findModel(sender httpSender, c credential, spec siteSpec, model string) (wo
 	return workbuddyModel{}, false
 }
 
-func modelInfo(m workbuddyModel) pluginapi.ModelInfo {
+func modelInfo(provider string, m workbuddyModel) pluginapi.ModelInfo {
 	id := strings.ToLower(strings.TrimSpace(m.Key))
 	info := pluginapi.ModelInfo{
 		ID:                         id,
 		Name:                       m.Name,
 		DisplayName:                m.Name,
 		Object:                     "model",
-		OwnedBy:                    credentialProvider,
-		Type:                       credentialProvider,
+		OwnedBy:                    provider,
+		Type:                       provider,
 		ContextLength:              m.Context,
 		InputTokenLimit:            m.Context,
 		OutputTokenLimit:           m.Output,
@@ -333,19 +333,19 @@ func modelInfo(m workbuddyModel) pluginapi.ModelInfo {
 	return info
 }
 
-func modelResponse(models []workbuddyModel) pluginapi.ModelResponse {
-	out := pluginapi.ModelResponse{Provider: credentialProvider, Models: make([]pluginapi.ModelInfo, 0, len(models))}
+func modelResponse(provider string, models []workbuddyModel) pluginapi.ModelResponse {
+	out := pluginapi.ModelResponse{Provider: provider, Models: make([]pluginapi.ModelInfo, 0, len(models))}
 	for _, m := range models {
 		if strings.TrimSpace(m.Key) == "" {
 			continue
 		}
-		out.Models = append(out.Models, modelInfo(m))
+		out.Models = append(out.Models, modelInfo(provider, m))
 	}
 	return out
 }
 
 func staticModels() pluginapi.ModelResponse {
-	return modelResponse(nil)
+	return modelResponse(cnProvider, nil)
 }
 
 func modelsForAuth(req pluginapi.AuthModelRequest, sender httpSender) (pluginapi.ModelResponse, error) {
@@ -354,14 +354,14 @@ func modelsForAuth(req pluginapi.AuthModelRequest, sender httpSender) (pluginapi
 		return pluginapi.ModelResponse{}, err
 	}
 	spec, ok := siteFor(c.Site)
-	if !ok {
+	if !ok || c.Disabled || !c.matches(req.AuthProvider) {
 		return pluginapi.ModelResponse{}, errors.New("invalid WorkBuddy credential")
 	}
 	models := fetchListing(sender, c, spec, false)
 	if models == nil {
 		return pluginapi.ModelResponse{}, errors.New("model catalog unavailable")
 	}
-	return modelResponse(models), nil
+	return modelResponse(c.Site, models), nil
 }
 
 // deniedFor is WorkBuddy refusing a model this account's plan does not include.

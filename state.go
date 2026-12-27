@@ -104,7 +104,7 @@ func sealState(key []byte, s loginState) (string, error) {
 		return "", errors.New("cannot generate login state")
 	}
 	plain := make([]byte, 21)
-	if spec.ID == siteWorkBuddyAI {
+	if spec.ID == globalProvider {
 		plain[0] = 1
 	}
 	binary.BigEndian.PutUint32(plain[1:5], uint32(s.Expires))
@@ -139,12 +139,12 @@ func openState(key []byte, encoded string) (loginState, error) {
 		return s, errors.New("invalid login state")
 	}
 	s = loginState{
-		Site:    siteWorkBuddy,
+		Site:    cnProvider,
 		Expires: int64(binary.BigEndian.Uint32(p[1:5])),
 		Nonce:   append([]byte(nil), p[5:21]...),
 	}
 	if p[0]&1 != 0 {
-		s.Site = siteWorkBuddyAI
+		s.Site = globalProvider
 	}
 	return s, nil
 }

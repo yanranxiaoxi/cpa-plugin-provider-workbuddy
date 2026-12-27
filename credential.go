@@ -7,17 +7,15 @@ import (
 	"time"
 )
 
-// WorkBuddy ships as two builds that sign in to two hosts. Both produce the same
-// credential shape ("type": "workbuddy") and share one executor; the site field
-// records which build signed the account in.
+// Keep CPA provider IDs separate from vendor platform names.
 const (
-	siteWorkBuddy   = "workbuddy"
-	siteWorkBuddyAI = "workbuddy-ai"
-
-	// credentialProvider is the provider key every credential this plugin writes
-	// carries, and the identifier CPA routes executions and quota by.
-	credentialProvider = "workbuddy"
+	cnProvider     = "workbuddy-cn"
+	globalProvider = "workbuddy-global"
+	cnName         = "WorkBuddy（中国版）"
+	globalName     = "WorkBuddy（国际版）"
 )
+
+func providerIDs() []string { return []string{cnProvider, globalProvider} }
 
 type siteSpec struct {
 	ID   string
@@ -32,14 +30,14 @@ type siteSpec struct {
 
 var sites = []siteSpec{
 	{
-		ID:       siteWorkBuddy,
-		Name:     "WorkBuddy",
+		ID:       cnProvider,
+		Name:     cnName,
 		Endpoint: "https://copilot.tencent.com",
 		Platform: "workbuddy",
 	},
 	{
-		ID:       siteWorkBuddyAI,
-		Name:     "WorkBuddy AI",
+		ID:       globalProvider,
+		Name:     globalName,
 		Endpoint: "https://www.workbuddy.ai",
 		Platform: "workbuddy-ai",
 		AI:       true,
@@ -59,6 +57,13 @@ func siteFor(id string) (siteSpec, bool) {
 // is the access token's end in milliseconds since the epoch, zero when WorkBuddy
 // named no end.
 type credential struct {
+	Disabled      bool   `json:"disabled,omitempty"`
+	Prefix        string `json:"prefix,omitempty"`
+	Proxy         string `json:"proxy_url,omitempty"`
+	Type          string `json:"type,omitempty"`
+	OAuthProvider string `json:"oauth_provider,omitempty"`
+	AuthKind      string `json:"auth_kind,omitempty"`
+
 	Site           string `json:"site"`
 	Access         string `json:"access,omitempty"`
 	Refresh        string `json:"refresh,omitempty"`
@@ -79,7 +84,7 @@ func readCredential(b []byte) (credential, error) {
 	if json.Unmarshal(b, &c) != nil {
 		return c, errors.New("invalid WorkBuddy credential")
 	}
-	if _, ok := siteFor(c.Site); !ok {
+	if _, ok := siteFor(c.Site); !ok || (c.Type != "" && c.Type != c.Site) || (c.OAuthProvider != "" && c.OAuthProvider != c.Site) || (c.AuthKind != "" && c.AuthKind != "oauth") {
 		return c, errors.New("invalid WorkBuddy credential")
 	}
 	if strings.TrimSpace(c.UID) == "" || strings.TrimSpace(c.Access) == "" {
@@ -184,3 +189,6 @@ const packagesPath = "/billing/meter/get-user-resource"
 // enterpriseUsagePath is the meter WorkBuddy's own usage page reads for a team
 // account, whose resource summary answers with no packages at all.
 const enterpriseUsagePath = "/billing/meter/get-enterprise-user-usage"
+
+func (c *credential) bindRegion()                 { c.Type = c.Site; c.OAuthProvider = c.Site; c.AuthKind = "oauth" }
+func (c credential) matches(provider string) bool { return provider == "" || provider == c.Site }

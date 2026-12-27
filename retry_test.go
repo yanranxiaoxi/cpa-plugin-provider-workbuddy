@@ -160,7 +160,7 @@ func TestFrequencyLimitStaysModelScoped(t *testing.T) {
 // testAccount is the credential a classification test reports against.
 func testAccount(t *testing.T) credential {
 	t.Helper()
-	c, err := readCredential(testCredential(siteWorkBuddy))
+	c, err := readCredential(testCredential(cnProvider))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestWorkBuddyChannelRefusals(t *testing.T) {
 		{`{"code":11128,"error":{"code":"invalid_request","message":"channel refused","request_id":"trace-123"}}`, "channel refused"},
 		{`{"error":{"data":{"code":11128,"msg":"channel refused","requestId":"trace-123"}}}`, "channel refused"},
 	} {
-		err := upstreamResponse{credential: credential{Site: siteWorkBuddy}, status: 400}.httpFailure([]byte(tc.body))
+		err := upstreamResponse{credential: credential{Site: cnProvider}, status: 400}.httpFailure([]byte(tc.body))
 		var detail *pluginabi.Error
 		if !errors.As(err, &detail) || detail.Code != "forbidden" || detail.HTTPStatus != http.StatusForbidden || detail.CredentialScoped || detail.Retryable {
 			t.Fatalf("unexpected routing for %s: %#v", tc.body, err)
@@ -214,7 +214,7 @@ func TestWorkBuddyChannelRefusals(t *testing.T) {
 		}
 	}
 	for _, body := range []string{`{"code":11153,"msg":"not entitled"}`, `{"code":11158,"msg":"not entitled"}`, `{"msg":"forbidden","requestId":"11128"}`} {
-		err := upstreamResponse{credential: credential{Site: siteWorkBuddy}, status: 403}.httpFailure([]byte(body))
+		err := upstreamResponse{credential: credential{Site: cnProvider}, status: 403}.httpFailure([]byte(body))
 		var detail *pluginabi.Error
 		if !errors.As(err, &detail) || detail.Code != "forbidden" || detail.HTTPStatus != http.StatusForbidden {
 			t.Fatalf("unexpected entitlement mapping: %#v", err)

@@ -189,7 +189,7 @@ func startLogin(req pluginapi.AuthLoginStartRequest, sender httpSender) (plugina
 		return out, err
 	}
 	return pluginapi.AuthLoginStartResponse{
-		Provider:  credentialProvider,
+		Provider:  spec.ID,
 		URL:       page,
 		State:     state,
 		ExpiresAt: expires.UTC(),
@@ -221,27 +221,27 @@ func loginSite(provider string, metadata map[string]any, configured string) (sit
 		// A legacy panel that knows only the plugin key sends no provider.
 	case pluginStoreID:
 		// Same fallback path: the store identifier is not a login entry.
-	case siteWorkBuddy, siteWorkBuddyAI:
+	case cnProvider, globalProvider:
 		if spec, ok := configuredSpec(strings.ToLower(strings.TrimSpace(provider))); ok {
 			return spec, nil
 		}
 	default:
-		return siteSpec{}, errors.New("unknown login entry: use workbuddy or workbuddy-ai")
+		return siteSpec{}, errors.New("unknown login entry: use workbuddy-cn or workbuddy-global")
 	}
 	site := configured
 	if raw, present := metadata["site"]; present {
 		value, ok := raw.(string)
 		if !ok {
-			return siteSpec{}, errors.New("invalid login site: use workbuddy or workbuddy-ai")
+			return siteSpec{}, errors.New("invalid login site: use workbuddy-cn or workbuddy-global")
 		}
 		site = strings.ToLower(strings.TrimSpace(value))
 	}
 	if site == "" {
-		site = siteWorkBuddy
+		site = cnProvider
 	}
 	spec, ok := configuredSpec(site)
 	if !ok {
-		return spec, errors.New("invalid login site: use workbuddy or workbuddy-ai")
+		return spec, errors.New("invalid login site: use workbuddy-cn or workbuddy-global")
 	}
 	return spec, nil
 }
@@ -270,7 +270,7 @@ func pollLogin(req pluginapi.AuthLoginPollRequest, sender httpSender) (pluginapi
 		return pending, err
 	}
 	spec, ok := configuredSpec(s.Site)
-	if !ok {
+	if !ok || (req.Provider != "" && req.Provider != pluginStoreID && req.Provider != s.Site) {
 		return pending, errors.New("invalid login state")
 	}
 	if time.Now().Unix() >= s.Expires {
@@ -390,17 +390,18 @@ func pendingPoll(err error) bool {
 
 // authFor maps a credential to the auth record CPA persists.
 func authFor(c credential) pluginapi.AuthData {
+	c.bindRegion()
 	raw, _ := json.Marshal(c)
-	sum := sha256.Sum256([]byte(c.Site + "\x00" + c.UID))
-	id := "workbuddy-" + hex.EncodeToString(sum[:12]) + ".json"
+	sum := sha256.Sum256([]byte(c.Site + "\x00" + c.UID + "\x00" + c.EnterpriseID))
+	id := c.Site + "-" + hex.EncodeToString(sum[:12]) + ".json"
 	label := c.label()
 	a := pluginapi.AuthData{
-		Provider:    credentialProvider,
+		Provider:    c.Site,
 		ID:          id,
 		FileName:    id,
 		Label:       label,
 		StorageJSON: raw,
-		Metadata:    map[string]any{"email": label, "type": credentialProvider, "oauth_provider": c.Site},
+		Metadata:    map[string]any{"email": label, "type": c.Site, "auth_kind": "oauth", "oauth_provider": c.Site},
 	}
 	scheduleRefresh(&a, c)
 	return a
@@ -415,9 +416,13 @@ func scheduleRefresh(a *pluginapi.AuthData, c credential) {
 func scheduleRefreshAt(a *pluginapi.AuthData, c credential, now time.Time) {
 	// CPA selects bulk candidates from metadata, not provider-owned storage.
 	// Never allow a previous mirror to overwrite a newly rotated grant.
+	a.Disabled = c.Disabled
+	a.Prefix = c.Prefix
+	a.ProxyURL = c.Proxy
+	a.Attributes = map[string]string{"auth_provider": c.Site}
 	delete(a.Metadata, "refreshToken")
 	delete(a.Metadata, "refresh_token")
-	if !c.refreshable(now) {
+	if c.Disabled || !c.refreshable(now) {
 		return
 	}
 	if a.Metadata == nil {
@@ -477,7 +482,7 @@ func scheduleRefreshAt(a *pluginapi.AuthData, c credential, now time.Time) {
 		interval = time.Millisecond
 	}
 	a.NextRefreshAfter = next
-	a.Attributes = map[string]string{"refresh_interval": interval.String()}
+	a.Attributes["refresh_interval"] = interval.String()
 }
 
 // refreshCredential spends the refresh token. WorkBuddy rotates it, so a
@@ -486,25 +491,33 @@ func scheduleRefreshAt(a *pluginapi.AuthData, c credential, now time.Time) {
 func refreshCredential(req pluginapi.AuthRefreshRequest, sender httpSender) (pluginapi.AuthRefreshResponse, error) {
 	var out pluginapi.AuthRefreshResponse
 	c, err := readCredential(req.StorageJSON)
-	if err != nil {
+	if err != nil || !c.matches(req.AuthProvider) {
 		return out, errors.New("invalid WorkBuddy credential")
 	}
 	spec, _ := configuredSpec(c.Site)
-	if !c.refreshable(time.Now()) {
+	if c.Disabled || !c.refreshable(time.Now()) {
 		return out, signInExpired(spec)
 	}
 	refreshed, err := renewToken(req.AuthID, sender, spec, c)
 	if err != nil {
 		return out, err
 	}
+	refreshed.bindRegion()
+	if v, ok := req.Metadata["prefix"].(string); ok {
+		refreshed.Prefix = v
+	}
+	if v, ok := req.Metadata["proxy_url"].(string); ok {
+		refreshed.Proxy = v
+	}
 	raw, _ := json.Marshal(refreshed)
 	metadata := refreshMetadata(req, refreshed)
 	metadata["email"] = refreshed.label()
-	metadata["type"] = credentialProvider
+	metadata["type"] = c.Site
+	metadata["auth_kind"] = "oauth"
 	metadata["oauth_provider"] = refreshed.Site
 	out = pluginapi.AuthRefreshResponse{
 		Auth: pluginapi.AuthData{
-			Provider:    credentialProvider,
+			Provider:    c.Site,
 			ID:          req.AuthID,
 			Label:       refreshed.label(),
 			StorageJSON: raw,
@@ -529,7 +542,7 @@ var refreshFlights = map[string]*refreshFlight{}
 func renewToken(authID string, sender httpSender, spec siteSpec, c credential) (credential, error) {
 	key := authID
 	if key == "" {
-		key = c.Site + "\x00" + c.UID
+		key = c.Site + "\x00" + c.UID + "\x00" + c.EnterpriseID
 	}
 	refreshMu.Lock()
 	if flight := refreshFlights[key]; flight != nil {
@@ -598,25 +611,17 @@ func readableFailure(err error) string {
 	return err.Error()
 }
 
-// parseAuth recognizes an existing "type": "workbuddy" auth file and republishes
-// it.
+// Require the new regional type. Never guess a legacy file's region.
 func parseAuth(req pluginapi.AuthParseRequest) pluginapi.AuthParseResponse {
-	// siteWorkBuddy and credentialProvider are the same key: the China build's
-	// entry id is also the credential type every auth file carries.
-	switch strings.ToLower(strings.TrimSpace(req.Provider)) {
-	case "", credentialProvider, siteWorkBuddyAI, pluginStoreID:
-	default:
-		return pluginapi.AuthParseResponse{}
-	}
 	var persisted struct {
 		Type  string `json:"type"`
 		Email string `json:"email"`
 	}
-	if json.Unmarshal(req.RawJSON, &persisted) != nil || persisted.Type != credentialProvider {
+	if json.Unmarshal(req.RawJSON, &persisted) != nil || persisted.Type == "" {
 		return pluginapi.AuthParseResponse{}
 	}
 	c, err := readCredential(req.RawJSON)
-	if err != nil {
+	if err != nil || !c.matches(req.Provider) {
 		return pluginapi.AuthParseResponse{}
 	}
 	name := req.FileName
@@ -634,10 +639,11 @@ func parseAuth(req pluginapi.AuthParseRequest) pluginapi.AuthParseResponse {
 	// unpersisted the moment the file is re-read.
 	metadata := persistedMetadata(req.RawJSON, c)
 	metadata["email"] = label
-	metadata["type"] = credentialProvider
+	metadata["type"] = c.Site
+	metadata["auth_kind"] = "oauth"
 	metadata["oauth_provider"] = c.Site
 	a := pluginapi.AuthData{
-		Provider:    credentialProvider,
+		Provider:    c.Site,
 		ID:          name,
 		FileName:    req.FileName,
 		Label:       label,
@@ -663,6 +669,9 @@ func persistedMetadata(raw []byte, own any) map[string]any {
 		return make(map[string]any)
 	}
 	for _, key := range credentialJSONKeys(own) {
+		if key == "prefix" || key == "proxy_url" || key == "disabled" {
+			continue
+		}
 		delete(metadata, key)
 	}
 	return metadata
@@ -684,6 +693,9 @@ func refreshMetadata(req pluginapi.AuthRefreshRequest, own any) map[string]any {
 		}
 	}
 	for _, key := range credentialJSONKeys(own) {
+		if key == "prefix" || key == "proxy_url" || key == "disabled" {
+			continue
+		}
 		delete(metadata, key)
 	}
 	return metadata
