@@ -74,7 +74,7 @@ func TestAuthIdentifierPublishesTwoEntries(t *testing.T) {
 	if len(entries) != 2 {
 		t.Fatalf("entries = %v", entries)
 	}
-	if entries[0].Identifier != cnProvider || entries[0].Name != cnName || entries[1].Name != globalName || entries[1].Identifier != globalProvider {
+	if entries[0].Identifier != cnProvider || entries[0].Name != "WorkBuddy (CN)" || entries[1].Name != "WorkBuddy (Global)" || entries[1].Identifier != globalProvider {
 		t.Fatalf("entries = %+v", entries)
 	}
 	if entries[0].Logo == entries[1].Logo {

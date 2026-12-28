@@ -2,7 +2,7 @@
 
 Authorized use only. Not a Tencent product. Unpublished service interfaces may change or reject third-party clients. Both login start endpoints returned sign-in URLs; no live account or paid completion was tested.
 
-Download the matching [release](https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-workbuddy/-/releases) for Linux (glibc), macOS 12+ or Windows, amd64 or arm64. Copy only the library (`.so`, `.dylib` or `.dll`) into the CPA plugin directory. Enable `plugins.enabled` and `plugins.configs.provider-workbuddy.enabled`, restart CPA, then select WorkBuddy (China) or WorkBuddy (international) in CPAMC OAuth login. Do not run competing providers. Back up the auth directory first. This is not compatible with the prototype API key. No Node, CLI or separate service required.
+Download the matching [release](https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-workbuddy/-/releases) for Linux (glibc), macOS 12+ or Windows, amd64 or arm64. Copy only the library (`.so`, `.dylib` or `.dll`) into the CPA plugin directory. Enable `plugins.enabled` and `plugins.configs.provider-workbuddy.enabled`, restart CPA, then select WorkBuddy (CN) or WorkBuddy (Global) in CPAMC OAuth login. Do not run competing providers. Back up the auth directory first. This is not compatible with the prototype API key. No Node, CLI or separate service required.
 
 **Breaking change:** use `workbuddy-cn` or `workbuddy-global` for the provider and optional `site` setting. The plugin ID remains `provider-workbuddy`. Back up and move old credentials outside the auth directory, update routing and aliases, restart CPA and sign in again by region. Personal and enterprise identities have separate filenames.
 

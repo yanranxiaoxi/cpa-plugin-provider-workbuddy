@@ -11,8 +11,8 @@ import (
 const (
 	cnProvider     = "workbuddy-cn"
 	globalProvider = "workbuddy-global"
-	cnName         = "WorkBuddy（中国版）"
-	globalName     = "WorkBuddy（国际版）"
+	cnName         = "WorkBuddy (CN)"
+	globalName     = "WorkBuddy (Global)"
 )
 
 func providerIDs() []string { return []string{cnProvider, globalProvider} }
