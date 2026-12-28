@@ -69,7 +69,7 @@ func registration() any {
 		"metadata": pluginapi.Metadata{
 			Name:             "CPA WorkBuddy Provider",
 			Version:          pluginVersion,
-			Author:           "XiaoXi / Nolan Teh",
+			Author:           "XiaoXi",
 			GitHubRepository: "https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-workbuddy",
 			Logo:             resourceAssetURL(pluginLogo),
 			ConfigFields: []pluginapi.ConfigField{
