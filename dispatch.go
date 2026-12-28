@@ -67,7 +67,7 @@ func registration() any {
 	return map[string]any{
 		"schema_version": pluginabi.SchemaVersion,
 		"metadata": pluginapi.Metadata{
-			Name:             "CPA WorkBuddy Provider",
+			Name:             "WorkBuddy Provider",
 			Version:          pluginVersion,
 			Author:           "XiaoXi",
 			GitHubRepository: "https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-workbuddy",

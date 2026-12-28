@@ -25,7 +25,7 @@ func TestRegistrationContract(t *testing.T) {
 		t.Fatalf("schema = %v", reg["schema_version"])
 	}
 	meta := reg["metadata"].(pluginapi.Metadata)
-	if meta.Name != "CPA WorkBuddy Provider" || meta.Version != pluginVersion {
+	if meta.Name != "WorkBuddy Provider" || meta.Version != pluginVersion {
 		t.Fatalf("metadata = %+v", meta)
 	}
 	if meta.Logo != resourceAssetURL(pluginLogo) {
