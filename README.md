@@ -1,25 +1,107 @@
-# WorkBuddy native provider for CPA
+[English](./README.md) | [简体中文](./README.zh-Hans.md)
 
-Authorized use only. Not a Tencent product. Unpublished service interfaces may change or reject third-party clients. Both login start endpoints returned sign-in URLs; no live account or paid completion was tested.
+# WorkBuddy Provider
 
-Download the matching [release](https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-workbuddy/-/releases) for Linux (glibc), macOS 12+ or Windows, amd64 or arm64. Copy only the library (`.so`, `.dylib` or `.dll`) into the CPA plugin directory. Enable `plugins.enabled` and `plugins.configs.provider-workbuddy.enabled`, restart CPA, then select WorkBuddy (CN) or WorkBuddy (Global) in CPAMC OAuth login. Do not run competing providers. Back up the auth directory first. This is not compatible with the prototype API key. No Node, CLI or separate service required.
+[GitHub Releases](https://github.com/yanranxiaoxi/cpa-plugin-provider-workbuddy/releases) · [GitLab Releases](https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-workbuddy/-/releases)
 
-**Breaking change:** use `workbuddy-cn` or `workbuddy-global` for the provider and optional `site` setting. The plugin ID remains `provider-workbuddy`. Back up and move old credentials outside the auth directory, update routing and aliases, restart CPA and sign in again by region. Personal and enterprise identities have separate filenames.
+Connect personal and enterprise WorkBuddy accounts to [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) (CPA) using browser sign-in. One native plugin supports both regions; no desktop client, CLI or Node.js service is needed.
 
-Model discovery is dynamic. Quota and renewals depend on account permissions. Test with a short message after checking credits. The plugin identifies itself, preserves message text and adds no telemetry. See README.zh-Hans.md for configuration.
+This is an independent plugin, not a Tencent product. Use it only with permission. The service may change its private APIs or deny third-party access. The plugin identifies itself as a third party, preserves user messages and adds no telemetry.
 
-Restart CPA after upgrading. Both sites support automatic and bulk renewal. CPA may persist the current `refresh` grant as `refresh_token` as well. Keep the entire file private. Sign in again if the grant expires or is revoked.
+## Upgrading from 1.x
 
-Build and test (Go 1.27.1+, CGO, C compiler):
+**Version 2 changes the credential types.** The plugin ID stays `provider-workbuddy`. Back up your auth directory, disable the old accounts and move their files outside that directory. Update `site`, aliases, model exclusions and routing rules that use the previous provider IDs. Restart CPA and sign in again using the correct region. Do not rename an old file or copy credentials between regions.
+
+| Account | CPAMC OAuth entry | Provider ID in 2.x | Previous login ID |
+|---|---|---|---|
+| China | WorkBuddy (CN) | `workbuddy-cn` | `workbuddy` |
+| International | WorkBuddy (Global) | `workbuddy-global` | `workbuddy-ai` |
+
+## Quick start
+
+### 1. Install
+
+Use a plugin-enabled build of CPA v8 and its management panel (CPAMC). Back up your config and auth directory first.
+Merge the following into your existing `plugins` section, restart CPA, then install and enable `provider-workbuddy` in the plugin store.
+
+```yaml
+plugins:
+  enabled: true
+  store-sources:
+    - https://cpa.registry.soraharu.com/registry.json
+```
+
+Choose **one** source for this plugin. To use another channel, replace the URL above.
+
+| Channel | Source | Platforms |
+|---|---|---|
+| Stable (GitLab) | `https://cpa.registry.soraharu.com/registry.json` | Linux, macOS 12+, Windows; amd64 and arm64 |
+| GitHub Releases | `https://cpa.registry.soraharu.com/github/registry.json` | Same six platforms as Stable |
+| Nightly (GitLab) | `https://cpa.registry.soraharu.com/nightly/registry.json` | Linux amd64 only |
+
+**Manual installation:** Choose the ZIP matching the OS and architecture of the **CPA server**. Compare its SHA-256 with
+`checksums.txt` (GitHub) or `SHA256SUMS` (GitLab). Extract just the library into CPA's plugin directory, for example
+`plugins/linux/amd64/provider-workbuddy.so`. Keep the filename (`.dylib` on macOS, `.dll` on Windows).
+Linux requires glibc 2.17 or newer; musl builds are not supported. Merge the settings below and restart CPA.
+
+```yaml
+plugins:
+  enabled: true
+  configs:
+    provider-workbuddy:
+      enabled: true
+      max_concurrency: 3
+      exclude_models: []
+```
+
+- `max_concurrency` limits simultaneous requests **per credential** (default 3, range 1–100).
+- `exclude_models` is a list of model IDs to hide for all accounts.
+- `site` is optional. It defaults to `workbuddy-cn` and applies only when a login request does not name a region. Choosing an OAuth entry takes precedence.
+
+### 2. Sign in
+
+Disable any older SDK plugin or other plugin that registers the same provider IDs. In CPAMC open **OAuth Login** and choose the entry for your account from the table above. Verify the sign-in site and account in the browser. Complete authorization within five minutes and keep CPAMC open. A prototype API key cannot replace browser sign-in.
+
+### 3. Verify the account
+
+Check **Auth Files** for the expected region and identity. Personal and enterprise identities are saved separately. Refresh **Quota Management**, then send a short message to a model listed for that account. Live requests may consume credits.
+
+## Models and quota
+
+- CPA translates Responses and Messages to Chat Completions. Streaming and non-streaming requests are supported. Image input, reasoning levels and tools depend on the model and region. Models requiring other upstream protocols are unavailable.
+- The model list is cached per account for ten minutes. There is no fixed fallback list. A model in the product catalog may still be outside your plan. An explicit plan denial can hide that model for this account for twelve hours.
+- Quota is read-only. The panel shows plan credits, extra credits and reset times when available; team accounts use enterprise usage. A per-request charge is not your balance. See the [WorkBuddy usage guide](https://www.workbuddy.cn/docs/workbuddy/Usage).
+
+## Troubleshooting and security
+
+| Symptom | Action |
+|---|---|
+| Login expired or CPA restarted | Start a new browser login. Never share the sign-in link. |
+| Missing models | Check the selected region, plan, exclusion list and recent model denials. |
+| No quota data | Check billing permissions for the selected identity. Missing data does not mean zero credits. |
+| Access denied | Stop retrying and confirm authorization with the service provider. |
+
+Both regions support automatic and bulk renewal. If the refresh grant expires or is revoked, sign in again. CPA may mirror `refresh` as `refresh_token`. Restrict access to the management panel, auth directory and backups. To roll back, stop the plugin and restore the matching library, configuration and credential backup.
+
+## Development and test scope
+
+Use Go 1.27.1+, CGO and a C compiler. On Linux, Python 3 is needed only for the integration tests. The tests launch a disposable CPA host with a mock upstream and check refresh, persistence and streaming, including delivery of the first event before the second is sent.
 
 ```sh
 go vet ./...
-go test -race -count=1 ./...
-CGO_ENABLED=1 go build -trimpath -ldflags '-s -w' -buildmode=c-shared -o provider-workbuddy.so .
-CPA_BIN=/absolute/path/to/cli-proxy-api python3 smoke.py
+go test -race -ldflags=-linkmode=external -count=3 ./...
+mkdir -p dist
+CGO_ENABLED=1 go build -trimpath -buildmode=c-shared -ldflags '-s -w -X main.pluginVersion=0.0.0-dev' -o dist/provider-workbuddy.so .
+export CPA_BIN=/absolute/path/to/cli-proxy-api
+python3 smoke.py
+TEST_REGION=global python3 smoke.py
 ```
 
-The Python integration test uses a temporary compile-time overlay, a local HTTP fixture and a real CPA host. It requires the first event to arrive before the upstream may produce the second. Python is not used at runtime.
+Both live sign-in endpoints returned URLs. Account login, renewals, billing and inference were not verified with real credentials. Mock results do not establish that Tencent will allow an account to connect.
+
+## License
+
+[MIT](LICENSE). Keep [NOTICE](NOTICE) when redistributing the plugin.
 
 ## Acknowledgements
 
