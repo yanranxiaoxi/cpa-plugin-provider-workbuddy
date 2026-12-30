@@ -53,3 +53,19 @@ refresh-registry:
     project: XiaoXi/cpa-plugins-registry
     branch: main
     strategy: depend
+
+# Reuse the exact GitLab archives. Retry this job independently of Pages.
+publish-github:
+  stage: .post
+  needs: [build]
+  image: python:3.12-bookworm
+  environment:
+    name: github-release
+    action: prepare
+  resource_group: github-release
+  allow_failure: true
+  retry: 1
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ && $CI_COMMIT_REF_PROTECTED == "true" && $CI_SERVER_HOST == "gitlab.soraharu.com"'
+  script:
+    - python3 -B ci/publish_github.py
