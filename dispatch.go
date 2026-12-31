@@ -70,7 +70,7 @@ func registration() any {
 			Name:             "WorkBuddy Provider",
 			Version:          pluginVersion,
 			Author:           "XiaoXi",
-			GitHubRepository: "https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-workbuddy",
+			GitHubRepository: "https://github.com/yanranxiaoxi/cpa-plugin-provider-workbuddy",
 			Logo:             resourceAssetURL(pluginLogo),
 			ConfigFields: []pluginapi.ConfigField{
 				{Name: "site", Type: pluginapi.ConfigFieldTypeEnum, Default: cnProvider, EnumValues: []string{cnProvider, globalProvider}, Description: "Default region when no login entry was selected."},
